@@ -8,6 +8,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt
 
 
+from app.ui.library_page import LibraryPage
+
+
 class SoundLab(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -33,7 +36,7 @@ class SoundLab(QMainWindow):
 
         self.add_page("Главная", "Добро пожаловать в SoundLab")
         self.add_page("Анализатор", "Анализируй свои аудиозаписи")
-        self.add_page("Библиотека", "Все твои музыкальные композиции")
+        self.pages.addWidget(LibraryPage())
         self.add_page("Инструменты", "Инструменты для гитариста")
         self.add_page("Профиль", "Настройки и аккаунт")
 

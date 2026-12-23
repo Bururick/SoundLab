@@ -1,16 +1,28 @@
+# Python environments
 .venv/
+.venv_old/
+
+# Python cache
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# IDE
 .idea/
 .vscode/
+
+# System
 .DS_Store
+
+# Secrets
 .env
+
+# Databases
 *.db
 *.sqlite
 *.sqlite3
+
+# Build files
 dist/
 build/
 *.spec
-.venv/
-.venv_old/
