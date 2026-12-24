@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, ForeignKey
-from sqlalchemy.orm import relationship
 from datetime import datetime
+
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
 
 from app.database.connection import Base
 
@@ -23,13 +24,13 @@ class Track(Base):
     analysis = relationship(
         "AnalysisResult",
         back_populates="track",
-        cascade="all, delete-orphan"
+        cascade="all, delete-orphan",
     )
 
     attachments = relationship(
         "Attachment",
         back_populates="track",
-        cascade="all, delete-orphan"
+        cascade="all, delete-orphan",
     )
 
 

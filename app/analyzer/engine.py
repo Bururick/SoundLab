@@ -12,6 +12,7 @@ MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 
 class AudioAnalysisData:
     bpm: float
     musical_key: str
+    time_signature: str
     duration: float
     rms_db: float
     peak_db: float
@@ -22,25 +23,66 @@ def _select_best_bpm(candidates: list[float], center_bpm: float = 120.0) -> floa
     if not valid:
         return 0.0
 
-    base = valid[0]
+    ratios = (
+        (0.5, 0.14),
+        (2.0 / 3.0, 0.18),
+        (1.0, 0.0),
+        (1.5, 0.22),
+        (2.0, 0.14),
+    )
+
     pool: list[tuple[float, float]] = []
-    for b in valid:
-        for factor, penalty in ((0.5, 0.12), (1.0, 0.0), (2.0, 0.12)):
-            val = b * factor
-            if 65.0 <= val <= 185.0:
+    for base in valid:
+        for ratio, penalty in ratios:
+            val = base * ratio
+            if 80.0 <= val <= 170.0:
                 score = abs(np.log2(val / center_bpm)) + penalty
                 pool.append((score, val))
 
-    if not pool:
-        val = base
-        while val < 80.0:
-            val *= 2.0
-        while val > 180.0:
-            val /= 2.0
-        return val
+    if pool:
+        pool.sort(key=lambda item: item[0])
+        return pool[0][1]
 
-    pool.sort(key=lambda item: item[0])
-    return pool[0][1]
+    val = valid[0]
+    while val < 80.0:
+        val *= 2.0
+    while val > 170.0:
+        val /= 2.0
+    return val
+
+
+def _estimate_time_signature(y: np.ndarray, sr: int, beat_frames: np.ndarray) -> str:
+    import librosa
+
+    if beat_frames.size < 8:
+        return "4/4"
+
+    onset_env = librosa.onset.onset_strength(y=y, sr=sr)
+    beat_strengths = librosa.util.normalize(
+        np.interp(beat_frames, np.arange(len(onset_env)), onset_env)
+    )
+    if beat_strengths.size < 8:
+        return "4/4"
+
+    x = beat_strengths - np.mean(beat_strengths)
+    denom = float(np.dot(x, x))
+    if denom <= 1e-9:
+        return "4/4"
+
+    acf = np.correlate(x, x, mode="full")[len(x) - 1 :] / denom
+
+    def lag_score(lag: int) -> float:
+        return float(acf[lag]) if lag < len(acf) else 0.0
+
+    score_4 = lag_score(4) + 0.5 * lag_score(8) + 0.08
+    score_3 = lag_score(3) + 0.5 * lag_score(6)
+    score_6 = lag_score(6) + 0.4 * lag_score(3) - 0.04
+
+    if score_6 > score_4 and score_6 >= score_3:
+        return "6/8"
+    if score_3 > score_4:
+        return "3/4"
+    return "4/4"
 
 
 def _estimate_key(y: np.ndarray, sr: int) -> str:
@@ -86,7 +128,7 @@ def analyze_audio_file(file_path: str | Path, max_duration: float = 120.0) -> Au
     duration = float(librosa.get_duration(path=str(path)))
     onset_env = librosa.onset.onset_strength(y=y, sr=sr)
 
-    tempo_beat, _ = librosa.beat.beat_track(
+    tempo_beat, beat_frames = librosa.beat.beat_track(
         y=y,
         sr=sr,
         onset_envelope=onset_env,
@@ -97,10 +139,12 @@ def analyze_audio_file(file_path: str | Path, max_duration: float = 120.0) -> Au
     candidates = [beat_bpm]
     if hasattr(librosa.feature, "tempo"):
         tempo_prior = librosa.feature.tempo(onset_envelope=onset_env, sr=sr, start_bpm=120.0)
-        if np.asarray(tempo_prior).size:
-            candidates.append(float(np.asarray(tempo_prior).reshape(-1)[0]))
+        for v in np.asarray(tempo_prior).reshape(-1):
+            if np.isfinite(v) and v > 0:
+                candidates.append(float(v))
 
     bpm = _select_best_bpm(candidates, center_bpm=120.0)
+    time_signature = _estimate_time_signature(y, sr, np.asarray(beat_frames, dtype=int))
     musical_key = _estimate_key(y, sr)
 
     rms = float(np.sqrt(np.mean(y ** 2)))
@@ -111,6 +155,7 @@ def analyze_audio_file(file_path: str | Path, max_duration: float = 120.0) -> Au
     return AudioAnalysisData(
         bpm=round(bpm, 1),
         musical_key=musical_key,
+        time_signature=time_signature,
         duration=round(duration, 2),
         rms_db=round(rms_db, 1),
         peak_db=round(peak_db, 1),

@@ -20,14 +20,17 @@ def _configure_qt_plugin_paths() -> None:
     try:
         import PySide6
 
-        qt_dir = _Path(PySide6.__file__).resolve().parent / "Qt"
-        plugins_dir = qt_dir / "plugins"
-        platforms_dir = plugins_dir / "platforms"
-
-        if plugins_dir.exists() and not os.environ.get("QT_PLUGIN_PATH"):
-            os.environ["QT_PLUGIN_PATH"] = str(plugins_dir)
-        if platforms_dir.exists() and not os.environ.get("QT_QPA_PLATFORM_PLUGIN_PATH"):
-            os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = str(platforms_dir)
+        base = _Path(PySide6.__file__).resolve().parent
+        candidates = [
+            base / "Qt6" / "plugins",
+            base / "Qt" / "plugins",
+            base / "plugins",
+        ]
+        for plugins_dir in candidates:
+            platforms_dir = plugins_dir / "platforms"
+            if (platforms_dir / "libqcocoa.dylib").exists():
+                os.environ.setdefault("QT_PLUGIN_PATH", str(plugins_dir))
+                return
     except Exception:
         pass
 
@@ -41,7 +44,9 @@ class SoundLab(QMainWindow):
         from app.database.connection import create_tables
         from app.ui.analyzer_page import AnalyzerPage
         from app.ui.library_page import LibraryPage
+        from app.ui.metronome_page import MetronomePage
         from app.ui.profile_page import ProfilePage
+        from app.ui.tuner_page import TunerPage
 
         create_tables()
 
@@ -88,7 +93,7 @@ class SoundLab(QMainWindow):
         side_layout.addWidget(self.nav)
         side_layout.addStretch()
 
-        footer = QLabel("SoundLab · v0.2.0")
+        footer = QLabel("SoundLab · v0.3.0")
         footer.setStyleSheet("color: #6b7280; font-size: 11px;")
         side_layout.addWidget(footer)
 
@@ -99,7 +104,7 @@ class SoundLab(QMainWindow):
         home_layout.setContentsMargins(45, 40, 45, 40)
         home_title = QLabel("Главная")
         home_title.setStyleSheet("color: white; font-size: 28px; font-weight: bold;")
-        home_desc = QLabel("Выбери раздел слева: Анализатор, Библиотека или Профиль.")
+        home_desc = QLabel("Выбери раздел слева: Анализатор, Библиотека, Тюнер, Метроном или Профиль.")
         home_desc.setStyleSheet("color: #9299a8; font-size: 14px;")
         home_layout.addWidget(home_title)
         home_layout.addWidget(home_desc)
@@ -107,12 +112,16 @@ class SoundLab(QMainWindow):
 
         self.analyzer_page = AnalyzerPage()
         self.library_page = LibraryPage()
+        self.tuner_page = TunerPage()
+        self.metronome_page = MetronomePage()
         self.profile_page = ProfilePage()
 
         pages = [
             ("Главная", home_page),
             ("Анализатор", self.analyzer_page),
             ("Библиотека", self.library_page),
+            ("Тюнер", self.tuner_page),
+            ("Метроном", self.metronome_page),
             ("Профиль", self.profile_page),
         ]
         for title, widget in pages:
