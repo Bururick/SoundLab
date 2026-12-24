@@ -1,183 +1,150 @@
+import os
 import sys
+from pathlib import Path as _Path
 
-from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget,
-    QHBoxLayout, QVBoxLayout, QLabel,
-    QPushButton, QFrame, QStackedWidget
-)
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QMainWindow,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 
-from app.ui.library_page import LibraryPage
+def _configure_qt_plugin_paths() -> None:
+    try:
+        import PySide6
+
+        qt_dir = _Path(PySide6.__file__).resolve().parent / "Qt"
+        plugins_dir = qt_dir / "plugins"
+        platforms_dir = plugins_dir / "platforms"
+
+        if plugins_dir.exists() and not os.environ.get("QT_PLUGIN_PATH"):
+            os.environ["QT_PLUGIN_PATH"] = str(plugins_dir)
+        if platforms_dir.exists() and not os.environ.get("QT_QPA_PLATFORM_PLUGIN_PATH"):
+            os.environ["QT_QPA_PLATFORM_PLUGIN_PATH"] = str(platforms_dir)
+    except Exception:
+        pass
 
 
 class SoundLab(QMainWindow):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
-
         self.setWindowTitle("SoundLab")
-        self.setMinimumSize(1100, 700)
-        self.resize(1250, 800)
+        self.resize(1200, 760)
 
-        self.pages = QStackedWidget()
-        self.buttons = []
+        from app.database.connection import create_tables
+        from app.ui.analyzer_page import AnalyzerPage
+        from app.ui.library_page import LibraryPage
+        from app.ui.profile_page import ProfilePage
 
-        central = QWidget()
-        main_layout = QHBoxLayout(central)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        create_tables()
 
-        sidebar = self.create_sidebar()
+        root = QWidget()
+        root_layout = QHBoxLayout(root)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
-        main_layout.addWidget(sidebar)
-        main_layout.addWidget(self.pages)
-
-        self.setCentralWidget(central)
-
-        self.add_page("Главная", "Добро пожаловать в SoundLab")
-        self.add_page("Анализатор", "Анализируй свои аудиозаписи")
-        self.pages.addWidget(LibraryPage())
-        self.add_page("Инструменты", "Инструменты для гитариста")
-        self.add_page("Профиль", "Настройки и аккаунт")
-
-        self.apply_styles()
-        self.switch_page(0)
-
-    def create_sidebar(self):
         sidebar = QFrame()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(240)
+        sidebar.setFixedWidth(220)
+        sidebar.setStyleSheet("background-color: #12151b; border-right: 1px solid #242936;")
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(16, 24, 16, 16)
+        side_layout.setSpacing(12)
 
-        layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(20, 25, 20, 20)
-        layout.setSpacing(12)
-
-        logo = QLabel("SoundLab")
-        logo.setObjectName("logo")
-        layout.addWidget(logo)
-
+        brand = QLabel("SoundLab")
+        brand.setStyleSheet("color: white; font-size: 22px; font-weight: bold;")
         subtitle = QLabel("MUSIC WORKSPACE")
-        subtitle.setObjectName("subtitle")
-        layout.addWidget(subtitle)
+        subtitle.setStyleSheet("color: #7d8596; font-size: 10px; letter-spacing: 1px;")
+        side_layout.addWidget(brand)
+        side_layout.addWidget(subtitle)
 
-        layout.addSpacing(35)
-
-        sections = [
-            "Главная",
-            "Анализатор",
-            "Библиотека",
-            "Инструменты",
-            "Профиль"
-        ]
-
-        for index, name in enumerate(sections):
-            button = QPushButton(name)
-            button.setObjectName("navButton")
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.clicked.connect(
-                lambda checked=False, i=index: self.switch_page(i)
-            )
-
-            layout.addWidget(button)
-            self.buttons.append(button)
-
-        layout.addStretch()
-
-        version = QLabel("SoundLab • v0.1.0")
-        version.setObjectName("version")
-        layout.addWidget(version)
-
-        return sidebar
-
-    def add_page(self, title, description):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(45, 40, 45, 40)
-        layout.setSpacing(15)
-
-        heading = QLabel(title)
-        heading.setObjectName("pageTitle")
-
-        text = QLabel(description)
-        text.setObjectName("pageDescription")
-
-        layout.addWidget(heading)
-        layout.addWidget(text)
-        layout.addStretch()
-
-        self.pages.addWidget(page)
-
-    def switch_page(self, index):
-        self.pages.setCurrentIndex(index)
-
-        for i, button in enumerate(self.buttons):
-            button.setProperty("active", i == index)
-            button.style().unpolish(button)
-            button.style().polish(button)
-
-    def apply_styles(self):
-        self.setStyleSheet("""
-            QMainWindow {
-                background-color: #111318;
-            }
-
-            #sidebar {
-                background-color: #191c23;
-                border-right: 1px solid #292d37;
-            }
-
-            #logo {
-                color: white;
-                font-size: 27px;
-                font-weight: bold;
-            }
-
-            #subtitle {
-                color: #777e8d;
-                font-size: 10px;
-            }
-
-            #navButton {
-                color: #a4a9b5;
-                background-color: transparent;
+        self.nav = QListWidget()
+        self.nav.setStyleSheet(
+            """
+            QListWidget {
+                background: transparent;
                 border: none;
-                border-radius: 8px;
-                padding: 13px;
-                text-align: left;
+                color: #c5ccd9;
                 font-size: 14px;
             }
-
-            #navButton:hover {
-                background-color: #252a35;
-                color: white;
+            QListWidget::item {
+                padding: 10px 12px;
+                border-radius: 8px;
+                margin-bottom: 4px;
             }
-
-            #navButton[active="true"] {
-                background-color: #343c50;
+            QListWidget::item:selected {
+                background-color: #262c3a;
                 color: white;
                 font-weight: bold;
             }
+            """
+        )
+        side_layout.addWidget(self.nav)
+        side_layout.addStretch()
 
-            #pageTitle {
-                color: white;
-                font-size: 30px;
-                font-weight: bold;
-            }
+        footer = QLabel("SoundLab · v0.2.0")
+        footer.setStyleSheet("color: #6b7280; font-size: 11px;")
+        side_layout.addWidget(footer)
 
-            #pageDescription {
-                color: #9299a8;
-                font-size: 15px;
-            }
+        self.stack = QStackedWidget()
 
-            #version {
-                color: #626978;
-                font-size: 11px;
-            }
-        """)
+        home_page = QWidget()
+        home_layout = QVBoxLayout(home_page)
+        home_layout.setContentsMargins(45, 40, 45, 40)
+        home_title = QLabel("Главная")
+        home_title.setStyleSheet("color: white; font-size: 28px; font-weight: bold;")
+        home_desc = QLabel("Выбери раздел слева: Анализатор, Библиотека или Профиль.")
+        home_desc.setStyleSheet("color: #9299a8; font-size: 14px;")
+        home_layout.addWidget(home_title)
+        home_layout.addWidget(home_desc)
+        home_layout.addStretch()
+
+        self.analyzer_page = AnalyzerPage()
+        self.library_page = LibraryPage()
+        self.profile_page = ProfilePage()
+
+        pages = [
+            ("Главная", home_page),
+            ("Анализатор", self.analyzer_page),
+            ("Библиотека", self.library_page),
+            ("Профиль", self.profile_page),
+        ]
+        for title, widget in pages:
+            self.nav.addItem(title)
+            self.stack.addWidget(widget)
+
+        self.nav.currentRowChanged.connect(self._on_nav_changed)
+        self.nav.setCurrentRow(0)
+
+        root_layout.addWidget(sidebar)
+        root_layout.addWidget(self.stack, 1)
+        self.setCentralWidget(root)
+        self.setStyleSheet("QMainWindow { background-color: #111318; color: white; }")
+
+    def _on_nav_changed(self, index: int) -> None:
+        self.stack.setCurrentIndex(index)
+        current = self.stack.currentWidget()
+        if current is self.analyzer_page and hasattr(self.analyzer_page, "reload_tracks"):
+            self.analyzer_page.reload_tracks()
+        elif current is self.library_page and hasattr(self.library_page, "load_tracks"):
+            self.library_page.load_tracks()
+
+
+def main() -> int:
+    _configure_qt_plugin_paths()
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, False)
+    app = QApplication(sys.argv)
+
+    window = SoundLab()
+    window.show()
+    return app.exec()
 
 
 if __name__ == "__main__":
-    app = QApplication(sys.argv)
-    window = SoundLab()
-    window.show()
-    sys.exit(app.exec())
+    raise SystemExit(main())

@@ -1,6 +1,7 @@
 # Python environments
 .venv/
 .venv_old/
+.venv_broken/
 
 # Python cache
 __pycache__/
@@ -14,8 +15,9 @@ __pycache__/
 # System
 .DS_Store
 
-# Secrets
+# Secrets & local session
 .env
+data/session.json
 
 # Databases
 *.db
@@ -26,3 +28,11 @@ __pycache__/
 dist/
 build/
 *.spec
+data/imported_media/
+.venv*/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+
+# python -m app.main

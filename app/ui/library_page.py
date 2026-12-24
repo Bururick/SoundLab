@@ -1,19 +1,32 @@
 from pathlib import Path
 
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QLineEdit, QScrollArea,
-    QGridLayout, QFrame, QDialog,
-    QPushButton, QFileDialog, QMessageBox
-)
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
+from app.library.card_io import (
+    CARD_EXTENSION,
+    CardIOError,
+    export_track_card,
+    import_track_card,
+)
 from app.library.service import (
     get_all_tracks,
     search_tracks,
-    update_track
+    update_track,
 )
 
 
@@ -99,7 +112,7 @@ class TrackCard(QFrame):
             dialog = TrackDetailsDialog(self.track, self)
             dialog.exec()
 
-            if self.parent():
+            if self.parent() and self.parent().parent():
                 self.parent().parent().load_tracks()
 
         super().mousePressEvent(event)
@@ -152,11 +165,19 @@ class TrackDetailsDialog(QDialog):
 
         layout.addLayout(top)
 
-        # Кнопка смены обложки
+        # Кнопки действий
+        actions = QHBoxLayout()
+
         cover_button = QPushButton("Изменить обложку")
         cover_button.clicked.connect(self.change_cover)
 
-        layout.addWidget(cover_button)
+        export_button = QPushButton("Экспортировать (.slcard)")
+        export_button.clicked.connect(self.export_card)
+
+        actions.addWidget(cover_button)
+        actions.addWidget(export_button)
+
+        layout.addLayout(actions)
 
         # Подробная информация
         details = [
@@ -292,6 +313,37 @@ class TrackDetailsDialog(QDialog):
                 f"Не удалось сохранить обложку:\n{error}"
             )
 
+    def export_card(self):
+        safe_name = "".join(
+            ch if ch.isalnum() or ch in (" ", "-", "_") else "_"
+            for ch in (self.track.title or "track")
+        ).strip() or "track"
+
+        default_path = str(Path.home() / "Desktop" / f"{safe_name}{CARD_EXTENSION}")
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Экспортировать карточку трека",
+            default_path,
+            "SoundLab Card (*.slcard)"
+        )
+
+        if not path:
+            return
+
+        try:
+            saved_path = export_track_card(self.track.id, path)
+            QMessageBox.information(
+                self,
+                "Экспорт завершён",
+                f"Карточка сохранена:\n{saved_path}"
+            )
+        except (CardIOError, Exception) as error:
+            QMessageBox.critical(
+                self,
+                "Ошибка экспорта",
+                f"Не удалось экспортировать карточку:\n{error}"
+            )
+
     @staticmethod
     def format_duration(duration):
         if duration is None:
@@ -326,7 +378,10 @@ class LibraryPage(QWidget):
         layout.addWidget(heading)
         layout.addWidget(description)
 
-        # Поиск
+        # Поиск + импорт карточки
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(12)
+
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText(
             "Поиск по названию или исполнителю..."
@@ -334,7 +389,16 @@ class LibraryPage(QWidget):
         self.search_input.setFixedHeight(42)
         self.search_input.textChanged.connect(self.search)
 
-        layout.addWidget(self.search_input)
+        self.import_button = QPushButton("Импортировать .slcard")
+        self.import_button.setObjectName("importButton")
+        self.import_button.setFixedHeight(42)
+        self.import_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.import_button.clicked.connect(self.import_card)
+
+        toolbar.addWidget(self.search_input, 1)
+        toolbar.addWidget(self.import_button)
+
+        layout.addLayout(toolbar)
 
         # Область с карточками
         self.scroll = QScrollArea()
@@ -353,6 +417,20 @@ class LibraryPage(QWidget):
         layout.addWidget(self.scroll)
 
         self.setStyleSheet("""
+            #importButton {
+                background-color: #343c50;
+                color: white;
+                border: none;
+                border-radius: 8px;
+                padding: 0 18px;
+                font-size: 13px;
+                font-weight: bold;
+            }
+
+            #importButton:hover {
+                background-color: #46516b;
+            }
+
             #trackCard {
                 background-color: #191c23;
                 border: 1px solid #292d37;
@@ -387,6 +465,33 @@ class LibraryPage(QWidget):
                 font-size: 11px;
             }
         """)
+
+    def import_card(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Импортировать карточку трека",
+            "",
+            "SoundLab Card (*.slcard *.zip)"
+        )
+
+        if not path:
+            return
+
+        try:
+            track = import_track_card(path)
+            self.search_input.clear()
+            self.load_tracks()
+            QMessageBox.information(
+                self,
+                "Импорт завершён",
+                f"Карточка добавлена в библиотеку:\n{track.title}"
+            )
+        except (CardIOError, Exception) as error:
+            QMessageBox.critical(
+                self,
+                "Ошибка импорта",
+                f"Не удалось импортировать карточку:\n{error}"
+            )
 
     def load_tracks(self):
         tracks = get_all_tracks()
